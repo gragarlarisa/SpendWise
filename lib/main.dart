@@ -1,121 +1,633 @@
-import 'package:flutter/material.dart';
+import 'dart:async';
 
-void main() {
-  runApp(const MyApp());
+import 'package:material_ui/material_ui.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import 'services/supabase_config.dart';
+import 'services/auth_service.dart';
+import 'services/finance_service.dart';
+
+import 'models/transaction.dart';
+import 'models/category.dart';
+import 'models/budget.dart';
+import 'models/savings_goal.dart';
+
+import 'screens/home_screen.dart';
+import 'screens/transactions_screen.dart';
+import 'screens/budget_screen.dart';
+import 'screens/statistics_screen.dart';
+import 'screens/goals_screen.dart';
+import 'screens/login_screen.dart';
+import 'screens/register_screen.dart';
+
+import 'utils/finance_calculator.dart';
+import 'utils/formatters.dart';
+
+// ==========================================
+// ZAGON APLIKACIJE
+// ==========================================
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+
+  await Supabase.initialize(
+    url: SupabaseConfig.url,
+    publishableKey: SupabaseConfig.anonKey,
+  );
+
+  runApp(const SpendWiseApp());
 }
 
-class MyApp extends StatelessWidget {
-  const MyApp({super.key});
+// ==========================================
+// GLAVNA APLIKACIJA
+// ==========================================
 
-  // This widget is the root of your application.
+class SpendWiseApp extends StatelessWidget {
+  const SpendWiseApp({super.key});
+
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Flutter Demo',
+      title: 'SpendWise',
+      debugShowCheckedModeBanner: false,
       theme: ThemeData(
-        // This is the theme of your application.
-        //
-        // TRY THIS: Try running your application with "flutter run". You'll see
-        // the application has a purple toolbar. Then, without quitting the app,
-        // try changing the seedColor in the colorScheme below to Colors.green
-        // and then invoke "hot reload" (save your changes or press the "hot
-        // reload" button in a Flutter-supported IDE, or press "r" if you used
-        // the command line to start the app).
-        //
-        // Notice that the counter didn't reset back to zero; the application
-        // state is not lost during the reload. To reset the state, use hot
-        // restart instead.
-        //
-        // This works for code too, not just values: Most code changes can be
-        // tested with just a hot reload.
-        colorScheme: .fromSeed(seedColor: Colors.deepPurple),
+        useMaterial3: true,
+        colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF7135D9)),
+        scaffoldBackgroundColor: const Color(0xFFF7F3FF),
+        appBarTheme: const AppBarTheme(
+          backgroundColor: Color(0xFFF7F3FF),
+          foregroundColor: Color(0xFF24104F),
+        ),
       ),
-      home: const MyHomePage(title: 'Flutter Demo Home Page'),
+      home: const AuthGate(),
     );
   }
 }
 
-class MyHomePage extends StatefulWidget {
-  const MyHomePage({super.key, required this.title});
+// ==========================================
+// PREVERJANJE PRIJAVE
+// ==========================================
 
-  // This widget is the home page of your application. It is stateful, meaning
-  // that it has a State object (defined below) that contains fields that affect
-  // how it looks.
-
-  // This class is the configuration for the state. It holds the values (in this
-  // case the title) provided by the parent (in this case the App widget) and
-  // used by the build method of the State. Fields in a Widget subclass are
-  // always marked "final".
-
-  final String title;
+class AuthGate extends StatefulWidget {
+  const AuthGate({super.key});
 
   @override
-  State<MyHomePage> createState() => _MyHomePageState();
+  State<AuthGate> createState() => _AuthGateState();
 }
 
-class _MyHomePageState extends State<MyHomePage> {
-  int _counter = 0;
+class _AuthGateState extends State<AuthGate> {
+  final AuthService _authService = AuthService();
 
-  void _incrementCounter() {
-    setState(() {
-      // This call to setState tells the Flutter framework that something has
-      // changed in this State, which causes it to rerun the build method below
-      // so that the display can reflect the updated values. If we changed
-      // _counter without calling setState(), then the build method would not be
-      // called again, and so nothing would appear to happen.
-      _counter++;
-    });
+  late final StreamSubscription<AuthState> _subscription;
+
+  bool _showRegister = false;
+
+  @override
+  void initState() {
+    super.initState();
+
+    _subscription = _authService.authStateChanges.listen(
+      (event) {
+        if (mounted) {
+          setState(() {
+            if (_authService.isLoggedIn) {
+              _showRegister = false;
+            }
+          });
+        }
+      },
+      onError: (Object error) {
+        if (!mounted) return;
+
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Napaka pri preverjanju prijave.')),
+        );
+      },
+    );
+  }
+
+  @override
+  void dispose() {
+    _subscription.cancel();
+    super.dispose();
+  }
+
+  Future<void> login(String email, String password) async {
+    await _authService.signIn(email, password);
+  }
+
+  Future<void> register(String email, String password) async {
+    final response = await _authService.signUp(email, password);
+
+    if (!mounted) return;
+
+    if (response.session == null) {
+      setState(() {
+        _showRegister = false;
+      });
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Preveri e-pošto in potrdi registracijo.'),
+        ),
+      );
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    // This method is rerun every time setState is called, for instance as done
-    // by the _incrementCounter method above.
-    //
-    // The Flutter framework has been optimized to make rerunning build methods
-    // fast, so that you can just rebuild anything that needs updating rather
-    // than having to individually change instances of widgets.
-    return Scaffold(
-      appBar: AppBar(
-        // TRY THIS: Try changing the color here to a specific color (to
-        // Colors.amber, perhaps?) and trigger a hot reload to see the AppBar
-        // change color while the other colors stay the same.
-        backgroundColor: Theme.of(context).colorScheme.inversePrimary,
-        // Here we take the value from the MyHomePage object that was created by
-        // the App.build method, and use it to set our appbar title.
-        title: Text(widget.title),
+    if (_authService.isLoggedIn) {
+      return MainScreen(key: ValueKey(_authService.currentUser?.id));
+    }
+
+    if (_showRegister) {
+      return RegisterScreen(
+        onRegister: register,
+        onBack: () {
+          setState(() {
+            _showRegister = false;
+          });
+        },
+      );
+    }
+
+    return LoginScreen(
+      onLogin: login,
+      onRegister: () {
+        setState(() {
+          _showRegister = true;
+        });
+      },
+    );
+  }
+}
+
+// ==========================================
+// GLAVNI ZASLON IN NAVIGACIJA
+// ==========================================
+
+class MainScreen extends StatefulWidget {
+  const MainScreen({super.key});
+
+  @override
+  State<MainScreen> createState() => _MainScreenState();
+}
+
+class _MainScreenState extends State<MainScreen> {
+  final AuthService _authService = AuthService();
+  final FinanceService _financeService = FinanceService();
+
+  int _selectedIndex = 0;
+
+  bool _loading = true;
+  bool _saving = false;
+  String? _error;
+
+  List<FinanceTransaction> _transactions = [];
+  List<FinanceCategory> _categories = [];
+  List<Budget> _budgets = [];
+  List<SavingsGoal> _goals = [];
+
+  @override
+  void initState() {
+    super.initState();
+    loadData();
+  }
+
+  // ==========================================
+  // PRIDOBIVANJE PODATKOV IZ SUPABASE
+  // ==========================================
+
+  Future<void> loadData() async {
+    if (!mounted) return;
+
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+
+    try {
+      final categories = await _financeService.getCategories();
+
+      final transactions = await _financeService.getTransactions();
+
+      final budgets = await _financeService.getBudgets();
+
+      final goals = await _financeService.getGoals();
+
+      if (!mounted) return;
+
+      setState(() {
+        _categories = categories;
+        _transactions = transactions;
+        _budgets = budgets;
+        _goals = goals;
+      });
+    } catch (error) {
+      if (!mounted) return;
+
+      setState(() {
+        _error = 'Podatkov ni bilo mogoče naložiti.';
+      });
+
+      debugPrint('Napaka pri nalaganju: $error');
+    } finally {
+      if (mounted) {
+        setState(() {
+          _loading = false;
+        });
+      }
+    }
+  }
+
+  // ==========================================
+  // IZVAJANJE SPREMEMB
+  // ==========================================
+
+  Future<void> performAction(
+    Future<void> Function() action,
+    String successMessage,
+  ) async {
+    if (_saving || !mounted) return;
+
+    setState(() {
+      _saving = true;
+    });
+
+    try {
+      await action();
+
+      if (!mounted) return;
+
+      await loadData();
+
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            _error == null
+                ? successMessage
+                : 'Sprememba je shranjena, osvežitev pa ni uspela.',
+          ),
+        ),
+      );
+    } catch (error) {
+      if (!mounted) return;
+
+      debugPrint('Napaka pri shranjevanju: $error');
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Spremembe ni bilo mogoče izvesti.')),
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          _saving = false;
+        });
+      }
+    }
+  }
+
+  // ==========================================
+  // TRANSAKCIJE
+  // ==========================================
+
+  void saveTransaction(
+    String description,
+    double amount,
+    String type,
+    String categoryId,
+    DateTime date,
+    String? existingId,
+  ) {
+    performAction(
+      () => _financeService.saveTransaction(
+        description,
+        amount,
+        type,
+        categoryId,
+        date,
+        existingId,
       ),
-      body: Center(
-        // Center is a layout widget. It takes a single child and positions it
-        // in the middle of the parent.
-        child: Column(
-          // Column is also a layout widget. It takes a list of children and
-          // arranges them vertically. By default, it sizes itself to fit its
-          // children horizontally, and tries to be as tall as its parent.
-          //
-          // Column has various properties to control how it sizes itself and
-          // how it positions its children. Here we use mainAxisAlignment to
-          // center the children vertically; the main axis here is the vertical
-          // axis because Columns are vertical (the cross axis would be
-          // horizontal).
-          //
-          // TRY THIS: Invoke "debug painting" (choose the "Toggle Debug Paint"
-          // action in the IDE, or press "p" in the console), to see the
-          // wireframe for each widget.
-          mainAxisAlignment: .center,
+      existingId == null
+          ? 'Transakcija je dodana.'
+          : 'Transakcija je posodobljena.',
+    );
+  }
+
+  void deleteTransaction(String id) {
+    performAction(
+      () => _financeService.deleteTransaction(id),
+      'Transakcija je izbrisana.',
+    );
+  }
+
+  // ==========================================
+  // PRORAČUNI
+  // ==========================================
+
+  void saveBudget(String categoryId, double limit, String? existingId) {
+    performAction(
+      () => _financeService.saveBudget(categoryId, limit, existingId),
+      'Proračun je shranjen.',
+    );
+  }
+
+  void deleteBudget(String id) {
+    performAction(
+      () => _financeService.deleteBudget(id),
+      'Proračun je izbrisan.',
+    );
+  }
+
+  // ==========================================
+  // VARČEVALNI CILJI
+  // ==========================================
+
+  void saveGoal(String name, double target, double saved, String? existingId) {
+    performAction(
+      () => _financeService.saveGoal(name, target, saved, existingId),
+      'Varčevalni cilj je shranjen.',
+    );
+  }
+
+  void deleteGoal(String id) {
+    performAction(
+      () => _financeService.deleteGoal(id),
+      'Varčevalni cilj je izbrisan.',
+    );
+  }
+
+  // ==========================================
+  // OPOZORILA
+  // ==========================================
+
+  List<String> get budgetWarnings {
+    final now = DateTime.now();
+    final warnings = <String>[];
+
+    for (final budget in _budgets) {
+      if (budget.month != now.month || budget.year != now.year) {
+        continue;
+      }
+
+      final spent = FinanceCalculator.categoryExpenses(
+        _transactions,
+        budget.categoryId,
+        budget.month,
+        budget.year,
+      );
+
+      String categoryName = 'Kategorija';
+
+      for (final category in _categories) {
+        if (category.id == budget.categoryId) {
+          categoryName = category.name;
+          break;
+        }
+      }
+
+      if (budget.isExceeded(spent)) {
+        warnings.add(
+          '$categoryName: proračun je presežen za '
+          '${Formatters.currency(spent - budget.limit)}.',
+        );
+      } else if (budget.isWarning(spent)) {
+        warnings.add(
+          '$categoryName: porabljenih je najmanj '
+          '80 % proračuna.',
+        );
+      }
+    }
+
+    return warnings;
+  }
+
+  void showNotifications() {
+    final warnings = budgetWarnings;
+
+    showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Opozorila'),
+        content: SizedBox(
+          width: 400,
+          child: warnings.isEmpty
+              ? const Text('Trenutno nimaš novih opozoril.')
+              : SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: warnings.map((warning) {
+                      return ListTile(
+                        leading: const Icon(
+                          Icons.warning_amber,
+                          color: Colors.orange,
+                        ),
+                        title: Text(warning),
+                      );
+                    }).toList(),
+                  ),
+                ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Zapri'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ==========================================
+  // UPORABNIŠKI PROFIL
+  // ==========================================
+
+  void showProfile() {
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Moj profil'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
           children: [
-            const Text('You have pushed the button this many times:'),
-            Text(
-              '$_counter',
-              style: Theme.of(context).textTheme.headlineMedium,
+            const CircleAvatar(
+              radius: 35,
+              backgroundColor: Color(0xFFE6D7FF),
+              child: Icon(Icons.person, size: 40, color: Color(0xFF7135D9)),
             ),
+            const SizedBox(height: 16),
+            Text(_authService.currentUser?.email ?? ''),
           ],
         ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Zapri'),
+          ),
+          FilledButton.icon(
+            onPressed: () async {
+              Navigator.pop(dialogContext);
+
+              try {
+                await _authService.signOut();
+              } catch (_) {
+                if (!mounted) return;
+
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Odjava ni uspela.')),
+                );
+              }
+            },
+            icon: const Icon(Icons.logout),
+            label: const Text('Odjava'),
+          ),
+        ],
       ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: _incrementCounter,
-        tooltip: 'Increment',
-        child: const Icon(Icons.add),
+    );
+  }
+
+  // ==========================================
+  // IZBIRA ZASLONA
+  // ==========================================
+
+  Widget get selectedScreen {
+    switch (_selectedIndex) {
+      case 0:
+        return HomeScreen(transactions: _transactions, budgets: _budgets);
+
+      case 1:
+        return TransactionsScreen(
+          transactions: _transactions,
+          categories: _categories,
+          onSave: saveTransaction,
+          onDelete: deleteTransaction,
+        );
+
+      case 2:
+        return BudgetScreen(
+          budgets: _budgets,
+          categories: _categories,
+          transactions: _transactions,
+          onSave: saveBudget,
+          onDelete: deleteBudget,
+        );
+
+      case 3:
+        return StatisticsScreen(
+          transactions: _transactions,
+          categories: _categories,
+        );
+
+      case 4:
+        return GoalsScreen(
+          goals: _goals,
+          onSave: saveGoal,
+          onDelete: deleteGoal,
+        );
+
+      default:
+        return HomeScreen(transactions: _transactions, budgets: _budgets);
+    }
+  }
+
+  // ==========================================
+  // UPORABNIŠKI VMESNIK
+  // ==========================================
+
+  @override
+  Widget build(BuildContext context) {
+    final warnings = budgetWarnings;
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text(
+          'SpendWise',
+          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 26),
+        ),
+        actions: [
+          IconButton(
+            tooltip: 'Osveži podatke',
+            onPressed: _loading || _saving ? null : loadData,
+            icon: const Icon(Icons.refresh),
+          ),
+          IconButton(
+            tooltip: 'Opozorila',
+            onPressed: _loading ? null : showNotifications,
+            icon: Badge(
+              isLabelVisible: warnings.isNotEmpty,
+              label: Text('${warnings.length}'),
+              child: const Icon(Icons.notifications_outlined),
+            ),
+          ),
+          IconButton(
+            tooltip: 'Moj profil',
+            onPressed: _saving ? null : showProfile,
+            icon: const Icon(Icons.account_circle_outlined),
+          ),
+        ],
+      ),
+
+      body: _loading
+          ? const Center(child: CircularProgressIndicator())
+          : _error != null
+          ? Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.cloud_off, size: 60, color: Colors.grey),
+                  const SizedBox(height: 16),
+                  Text(_error!),
+                  const SizedBox(height: 16),
+                  FilledButton(
+                    onPressed: loadData,
+                    child: const Text('Poskusi ponovno'),
+                  ),
+                ],
+              ),
+            )
+          : Stack(
+              fit: StackFit.expand,
+              children: [
+                AbsorbPointer(absorbing: _saving, child: selectedScreen),
+                if (_saving) const Center(child: CircularProgressIndicator()),
+              ],
+            ),
+
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: _selectedIndex,
+        backgroundColor: Colors.white,
+        indicatorColor: const Color(0xFFE6D7FF),
+        onDestinationSelected: (index) {
+          if (_saving) return;
+
+          setState(() {
+            _selectedIndex = index;
+          });
+        },
+        destinations: const [
+          NavigationDestination(
+            icon: Icon(Icons.home_outlined),
+            label: 'Domov',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.swap_horiz),
+            label: 'Transakcije',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.pie_chart_outline),
+            label: 'Proračun',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.bar_chart),
+            label: 'Statistika',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.track_changes),
+            label: 'Cilji',
+          ),
+        ],
       ),
     );
   }

@@ -1,110 +1,159 @@
-
-# SpendWise – Začetna arhitektura aplikacije
+# SpendWise – Arhitektura aplikacije
 
 ## 1. Arhitekturna zasnova
 
-SpendWise bo mobilna aplikacija, razvita z ogrodjem
-Flutter in programskim jezikom Dart.
+SpendWise je mobilna aplikacija, razvita z ogrodjem Flutter in programskim jezikom Dart.
 
-Za avtentikacijo, spletne storitve in podatkovno bazo
-bo uporabljena platforma Supabase.
+Za avtentikacijo, spletne storitve in podatkovno bazo uporablja platformo Supabase.
 
-Aplikacija bo razdeljena na tri logične plasti:
+Aplikacija je razdeljena na tri logične plasti:
 
-- Predstavitvena plast
-- Plast poslovne logike
-- Podatkovna plast
+- Predstavitvena plast.
+- Plast poslovne logike.
+- Podatkovna plast.
 
 ## 2. Arhitekturni diagram
 
 ```mermaid
 flowchart TD
-    A["Mobilna aplikacija SpendWise"]
-    B["Predstavitvena plast - Flutter zasloni"]
-    C["Poslovna logika - Dart"]
-    D["Podatkovna plast - Supabase SDK"]
-    E["Supabase Auth in REST API"]
-    F[("PostgreSQL")]
+    A["Uporabnik"]
+    B["Flutter uporabniški vmesnik"]
+    C["Poslovna logika in podatkovni modeli"]
+    D["AuthService in FinanceService"]
+    E["Supabase Flutter SDK"]
+    F["Supabase Auth"]
+    G["Supabase REST API"]
+    H[("PostgreSQL - RLS")]
 
     A --> B
     B --> C
+    B --> D
     C --> D
     D --> E
     E --> F
+    E --> G
+    G --> H
 ```
 
 ## 3. Predstavitvena plast
 
-Uporabniški vmesnik bo izdelan v Flutterju.
+Uporabniški vmesnik je izdelan v Flutterju z uporabo Material UI.
 
-Predvideni zasloni:
-- Prijava in registracija
-- Začetni zaslon
-- Transakcije
-- Proračun
-- Statistika
-- Varčevalni cilji
+Implementirani zasloni:
 
-Za navigacijo bo uporabljena spodnja navigacijska
-vrstica s petimi glavnimi zavihki.
+- LoginScreen – prijava uporabnika.
+- RegisterScreen – registracija uporabnika.
+- HomeScreen – nadzorna plošča in navigacija.
+- TransactionsScreen – upravljanje transakcij.
+- BudgetScreen – upravljanje mesečnih proračunov.
+- StatisticsScreen – pregled finančne statistike.
+- GoalsScreen – upravljanje varčevalnih ciljev.
+
+Za navigacijo med glavnimi funkcionalnostmi se uporablja spodnja navigacijska vrstica.
 
 ## 4. Poslovna logika
 
-Ta plast bo odgovorna za:
+Poslovna logika vključuje:
 
-- Preverjanje pravilnosti vnesenih podatkov.
+- Validacijo uporabniških vnosov.
 - Izračun skupnih prihodkov in odhodkov.
 - Izračun trenutnega finančnega stanja.
+- Filtriranje transakcij po mesecih.
+- Združevanje odhodkov po kategorijah.
 - Spremljanje mesečnih proračunov.
 - Izračun napredka varčevalnih ciljev.
-- Ugotavljanje preseženih omejitev porabe.
+- Ugotavljanje doseženih in preseženih omejitev porabe.
+
+Razred FinanceCalculator vsebuje pomožne funkcije za finančne izračune.
+
+Razred Formatters skrbi za oblikovanje denarnih zneskov in datumov.
 
 ## 5. Podatkovna plast
 
-Za komunikacijo s spletno storitvijo bo uporabljen
-Supabase Flutter SDK.
+Za komunikacijo s spletno storitvijo se uporablja Supabase Flutter SDK.
 
-Podatki bodo shranjeni v PostgreSQL.
+Podatki se shranjujejo v relacijski podatkovni bazi PostgreSQL.
 
-Supabase Auth bo omogočal registracijo, prijavo
-in upravljanje uporabniških sej.
+### AuthService
 
-Dostop do podatkov bo omejen z uporabo
-Row Level Security (RLS).
+Odgovoren je za avtentikacijo uporabnikov in komunikacijo s Supabase Auth.
 
-## 6. Predvidena struktura izvorne kode
+### FinanceService
 
+Odgovoren je za pridobivanje in spreminjanje finančnih podatkov prek Supabase API.
+
+### SupabaseConfig
+
+Vsebuje konfiguracijo povezave s projektom Supabase.
+
+## 6. Struktura izvorne kode
+
+```text
 lib/
-- main.dart
-- screens/ – zasloni aplikacije
-- models/ – podatkovni modeli
-- services/ – komunikacija s Supabase
-- widgets/ – ponovno uporabne komponente
-- utils/ – pomožne funkcije in izračuni
+├── main.dart
+├── models/
+│   ├── budget.dart
+│   ├── category.dart
+│   ├── savings_goal.dart
+│   └── transaction.dart
+├── screens/
+│   ├── budget_screen.dart
+│   ├── goals_screen.dart
+│   ├── home_screen.dart
+│   ├── login_screen.dart
+│   ├── register_screen.dart
+│   ├── statistics_screen.dart
+│   └── transactions_screen.dart
+├── services/
+│   ├── auth_service.dart
+│   ├── finance_service.dart
+│   └── supabase_config.dart
+└── utils/
+    ├── finance_calculator.dart
+    └── formatters.dart
+
+test/
+├── unit/
+└── widget/
+
+.github/
+└── workflows/
+    └── flutter-ci.yml
+```
 
 ## 7. Razvojna orodja
 
-- Flutter in Dart
-- Android Studio
-- Supabase
-- GitHub
-- GitHub Actions
-- Figma oziroma pripravljeni mockupi
+- Flutter in Dart.
+- Visual Studio Code.
+- Android SDK in Gradle.
+- Supabase in PostgreSQL.
+- Git in GitHub.
+- GitHub Actions.
+- Flutter Test.
 
 ## 8. Varnost
 
-Uporabniški podatki bodo zaščiteni z avtentikacijo
-in pravili RLS.
+Avtentikacija uporabnikov se izvaja prek Supabase Auth.
 
-Gesla ne bodo shranjena neposredno v aplikaciji.
+Na vseh štirih aplikacijskih tabelah je omogočen Row Level Security (RLS).
 
-V GitHub repozitorij ne bodo vključeni zasebni
-ključi ali druge skrivnosti.
+Varnostne politike omejujejo dostop na podlagi identifikatorja prijavljenega uporabnika.
 
-## 9. Trenutno stanje
+Odjemalska aplikacija uporablja javni ključ Supabase. Zasebni servisni ključi niso namenjeni vključevanju v odjemalsko aplikacijo ali javni repozitorij.
 
-Flutter projekt je ustvarjen in začetna aplikacija
-je bila uspešno zagnana.
+## 9. Testiranje in gradnja
 
-Supabase povezava in poslovne funkcionalnosti
-so načrtovane za naslednje faze razvoja.
+Implementiranih je 27 enotskih in 15 Widget testov.
+
+GitHub Actions je konfiguriran za:
+
+- Statično analizo kode.
+- Izvajanje avtomatiziranih testov.
+- Gradnjo Android APK.
+- Shranjevanje APK kot artefakta.
+
+## 10. Trenutno stanje
+
+Arhitektura je implementirana v delujočem prototipu. Aplikacija omogoča avtentikacijo, spletno komunikacijo, shranjevanje finančnih podatkov in izvajanje ključnih poslovnih funkcionalnosti.
+
+V nadaljnjem razvoju je predvidena razširitev testiranja, izboljšanje uporabniškega vmesnika in preverjanje delovanja na fizičnih mobilnih napravah.
