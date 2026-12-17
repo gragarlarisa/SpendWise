@@ -1,19 +1,28 @@
 
-name: SpendWise Flutter CI
+name: SpendWise CI/CD
 
 on:
   push:
-    branches: [main]
+    branches:
+      - main
+      - 'feature/**'
   pull_request:
-    branches: [main]
+    branches:
+      - main
 
 jobs:
-  flutter-tests:
+  test-and-build:
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
 
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
@@ -25,8 +34,17 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
-      - name: Analyze Flutter code
+      - name: Static code analysis
         run: flutter analyze
 
-      - name: Run Flutter tests
+      - name: Run automated tests
         run: flutter test
+
+      - name: Build Android APK
+        run: flutter build apk --release
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: SpendWise-APK
+          path: build/app/outputs/flutter-apk/app-release.apk
